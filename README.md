@@ -62,7 +62,8 @@ Flash over USB:
 |---|---|
 | Not joined | Blue LED blinks, scans all channels 11–26 for an open network |
 | Short press (D1 to GND) | ZCL On/Off **Toggle** to the coordinator → HA `zha_event` (`command: toggle`), green flash |
-| Hold ≥ 10 s | Factory reset: leaves the network and starts pairing again |
+| Hold ≥ 10 s, within 30 s of power-up | Factory reset: leaves the network and starts pairing again. Later holds just ring (Toggle on release), so visitors can't unpair the door bell. To reset: re-insert the batteries (or press reset), then hold 10 s |
+| Remove device in ZHA | The device gets a Leave command and starts pairing again by itself |
 | Identify from HA | Red LED blinks |
 | Battery | VDD measured at boot, every 30 min and 2 s after each press → Power Configuration `BatteryVoltage` + `BatteryPercentageRemaining` (3.0 V = 100 %, 2.4 V = 0 %) |
 

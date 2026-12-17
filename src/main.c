@@ -7,7 +7,10 @@
  *
  * Button (D1 / P0.03 to GND):
  *   short press        -> ZCL On/Off "Toggle" to the coordinator (ZHA: zha_event "toggle")
- *   hold >= 10 s       -> factory reset (leave network, start pairing again)
+ *   hold >= 10 s       -> factory reset (leave network, start pairing again),
+ *                         only within FACTORY_RESET_WINDOW_S after power-up, so
+ *                         a visitor holding the door bell can't unpair it.
+ *                         Removing the device in ZHA also makes it re-pair.
  *
  * LEDs: blue blinks while not joined, green flashes when a toggle is sent,
  *       red blinks while Identify is active.
@@ -36,6 +39,11 @@ LOG_MODULE_REGISTER(zb_button, LOG_LEVEL_INF);
 
 #define BUTTON_EP               1
 #define BUTTON_MSK              DK_BTN1_MSK
+
+/* Factory reset (10 s hold) is accepted only this long after boot.
+ * To reset: re-insert the batteries, then hold the button for 10 s.
+ */
+#define FACTORY_RESET_WINDOW_S  30
 
 #define LED_RED                 DK_LED1
 #define LED_GREEN               DK_LED2
@@ -332,7 +340,10 @@ static void send_toggle(zb_bufid_t bufid, zb_uint16_t unused)
 
 static void button_handler(uint32_t button_state, uint32_t has_changed)
 {
-	check_factory_reset_button(button_state, has_changed);
+	/* A hold started after the window never triggers a factory reset. */
+	if (k_uptime_get() < FACTORY_RESET_WINDOW_S * MSEC_PER_SEC) {
+		check_factory_reset_button(button_state, has_changed);
+	}
 
 	if (!(has_changed & BUTTON_MSK)) {
 		return;
