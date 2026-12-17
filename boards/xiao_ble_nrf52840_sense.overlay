@@ -2,7 +2,8 @@
  * XIAO nRF52840 Sense - Zigbee button
  *
  *  - user button on D1 (P0.03) to GND, internal pull-up
- *  - battery measured on internal VDD (battery wired to 3V3 pin)
+ *  - battery measured on internal VDD (2x AA wired to 3V3 pin), or on the
+ *    VBAT divider P0.31/P0.14 (LiPo on BAT pads), see CONFIG_ZB_BUTTON_BATTERY_*
  *  - IMU + microphone kept unpowered
  *  - flash layout kept compatible with the Seeed/Adafruit UF2 bootloader
  */
@@ -30,7 +31,10 @@
 	};
 
 	zephyr,user {
-		io-channels = <&adc 7>;
+		/* index 0: internal VDD (AA), index 1: VBAT divider (LiPo) */
+		io-channels = <&adc 7>, <&adc 0>;
+		/* low side of the VBAT divider, drive low to measure */
+		vbat-enable-gpios = <&gpio0 14 GPIO_ACTIVE_LOW>;
 	};
 };
 
@@ -43,6 +47,17 @@
 	#address-cells = <1>;
 	#size-cells = <0>;
 	status = "okay";
+
+	/* VBAT / 2.96 on AIN7 (P0.31); 340 kOhm source -> 40 us acquisition. */
+	channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1_6";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME(ADC_ACQ_TIME_MICROSECONDS, 40)>;
+		zephyr,input-positive = <NRF_SAADC_AIN7>;
+		zephyr,resolution = <12>;
+		zephyr,oversampling = <4>;
+	};
 
 	channel@7 {
 		reg = <7>;

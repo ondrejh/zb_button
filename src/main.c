@@ -65,9 +65,17 @@ LOG_MODULE_REGISTER(zb_button, LOG_LEVEL_INF);
 #define BASIC_DATE_CODE         "20261216"
 #define BASIC_SW_VER            "1.0.0"
 
+#if defined(CONFIG_ZB_BUTTON_BATTERY_LIPO)
+/* Temporary: 1S LiPo on the BAT pads, rated 3.7 V (in 100 mV units). */
+#define BATTERY_SIZE            ZB_ZCL_POWER_CONFIG_BATTERY_SIZE_OTHER
+#define BATTERY_QUANTITY        1
+#define BATTERY_RATED_100MV     37
+#else
 /* 2x AA Li-FeS2, rated 1.5 V per cell (in 100 mV units). */
+#define BATTERY_SIZE            ZB_ZCL_POWER_CONFIG_BATTERY_SIZE_AA
 #define BATTERY_QUANTITY        2
 #define BATTERY_RATED_100MV     15
+#endif
 
 /* ------------------------------------------------------------------------ */
 /* ZCL attributes                                                            */
@@ -439,7 +447,7 @@ static void app_clusters_attr_init(void)
 
 	dev_ctx.power_attr.voltage = ZB_ZCL_POWER_CONFIG_BATTERY_VOLTAGE_INVALID;
 	dev_ctx.power_attr.percentage = 0xFF; /* unknown until first measurement */
-	dev_ctx.power_attr.size = ZB_ZCL_POWER_CONFIG_BATTERY_SIZE_AA;
+	dev_ctx.power_attr.size = BATTERY_SIZE;
 	dev_ctx.power_attr.quantity = BATTERY_QUANTITY;
 	dev_ctx.power_attr.rated_voltage = BATTERY_RATED_100MV;
 }

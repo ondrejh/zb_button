@@ -7,16 +7,33 @@ endmenu
 
 menu "Zigbee button"
 
+choice ZB_BUTTON_BATTERY_SOURCE
+	prompt "Battery type / where it is measured"
+	default ZB_BUTTON_BATTERY_AA
+
+config ZB_BUTTON_BATTERY_AA
+	bool "2x AA lithium on the 3V3 pin (measured as internal VDD)"
+
+config ZB_BUTTON_BATTERY_LIPO
+	bool "1S LiPo on the BAT pads (measured by the VBAT divider on P0.31)"
+	help
+	  The XIAO has a 1M/510k divider from VBAT to P0.31 (AIN7); its low
+	  side goes to P0.14, which must be driven low to read it.
+
+endchoice
+
 config ZB_BUTTON_BATTERY_PERIOD_MIN
 	int "Battery measurement period [minutes]"
 	default 30
 
 config ZB_BUTTON_BATTERY_FULL_MV
 	int "Battery voltage reported as 100 % [mV]"
+	default 4200 if ZB_BUTTON_BATTERY_LIPO
 	default 3000
 
 config ZB_BUTTON_BATTERY_EMPTY_MV
 	int "Battery voltage reported as 0 % [mV]"
+	default 3300 if ZB_BUTTON_BATTERY_LIPO
 	default 2400
 
 endmenu

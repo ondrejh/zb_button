@@ -69,6 +69,16 @@ Flash over USB:
 
 On USB the board's 3.3 V regulator feeds VDD, so battery reads ~3.3 V / 100 %. That's expected.
 
+### Temporary: LiPo on the BAT pads
+Until the AA holder arrives, a 1S LiPo is on the BAT pads. `prj.conf` has
+`CONFIG_ZB_BUTTON_BATTERY_LIPO=y`, which:
+- measures VBAT through the onboard 1M/510k divider on P0.31 (AIN7), with P0.14 held low (~2.7 µA)
+- maps 4.2 V = 100 %, 3.3 V = 0 %, and reports 1× "other" battery rated 3.7 V
+- USB charges the LiPo, so plugging in USB is fine in this setup
+
+To go back to 2× AA on 3V3, delete that line from `prj.conf` and rebuild
+(`west build -d build -p` to be safe). The AA code path is unchanged.
+
 Flash layout (`boards/xiao_ble_nrf52840_sense.overlay`):
 
 | Range | Use |
