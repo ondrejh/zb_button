@@ -1,0 +1,93 @@
+# Outdoor Zigbee Battery Button
+
+A Zigbee button for outdoors: a XIAO nRF52840 Sense running on 2× lithium AA cells.
+
+## Hardware
+- **Board:** Seeed XIAO nRF52840 Sense
+- **Button:** waterproof tactile switch between a GPIO pin (e.g. D1) and GND, using the internal pull-up
+- **Battery:** 2× AA lithium (Li-FeS2, e.g. Energizer Ultimate Lithium) wired to **3V3 + GND**, not the BAT pads
+  - Works down to -40 °C, gives 3.0–3.6 V, and skips the onboard regulator and charger
+  - A ~100 µF capacitor across 3V3/GND helps with radio current spikes
+  - ⚠️ Don't plug in USB while the battery is connected (power flows back into it); remove the battery or add a Schottky diode
+- **Enclosure:** IP65 plastic box, pressure vent or desiccant, conformal coating on the board, mounted out of direct sun
+
+## Firmware
+- **SDK:** nRF Connect SDK (Zephyr) + Nordic Zigbee add-on (ZBOSS)
+- **Board target:** `xiao_ble/nrf52840/sense`
+- **Starting point:** Nordic's Zigbee **Light Switch** sample, running as a **Sleepy End Device**
+- **Behavior:**
+  - Button press → send On/Off **Toggle**
+  - Battery level read from the nRF's internal VDD measurement (SAADC), reported via the **Power Configuration** cluster
+- **Power saving:**
+  - Turn IMU power (P1.08) and mic power (P1.10) off
+  - Put the QSPI flash into deep power-down
+  - Disable logging and UART in the release build
+  - Use a long poll interval
+
+## Steps
+1. Install nRF Connect SDK and the Zigbee add-on.
+2. Build the Light Switch sample for `xiao_ble/nrf52840/sense` and flash it (SWD debugger recommended, or UF2).
+3. Remap the button to the chosen GPIO and enable Sleepy End Device mode.
+4. Pair it with Zigbee2MQTT or ZHA and check that the toggle works.
+5. Add battery reporting.
+6. Measure sleep current (target: under 10 µA) and tune it.
+7. Run on battery, seal it in the enclosure and mount it outside.
+
+## Expected battery life
+Years on 2× lithium AA, depending on how often the button is pressed.
+
+## Build & flash
+
+SDK lives in `~/ncs`: nRF Connect SDK v3.4.2 + Zigbee add-on v1.4.1 (Zigbee 3.0),
+Zephyr SDK 1.0.1 (ARM toolchain only), Python 3.12 venv.
+
+```sh
+source ~/ncs/.venv/bin/activate
+export ZEPHYR_BASE=~/ncs/zephyr
+west build -b xiao_ble/nrf52840/sense --sysbuild -d build .   # first time
+west build -d build                                           # rebuilds
+```
+
+Output: `build/zb_button/zephyr/zephyr.uf2` (loads at 0x27000, keeps the UF2 bootloader).
+
+Flash over USB:
+1. Use a **data** USB-C cable.
+2. **Double-tap reset** → a USB drive called `XIAO-SENSE` appears.
+3. Copy the file: `cp build/zb_button/zephyr/zephyr.uf2 /media/$USER/XIAO-SENSE/`
+4. The board reboots by itself. Logs: `picocom /dev/ttyACM0` (or `screen /dev/ttyACM0 115200`).
+
+## Firmware behavior
+
+| Input / state | Result |
+|---|---|
+| Not joined | Blue LED blinks, scans all channels 11–26 for an open network |
+| Short press (D1 to GND) | ZCL On/Off **Toggle** to the coordinator → HA `zha_event` (`command: toggle`), green flash |
+| Hold ≥ 10 s | Factory reset: leaves the network and starts pairing again |
+| Identify from HA | Red LED blinks |
+| Battery | VDD measured at boot, every 30 min and 2 s after each press → Power Configuration `BatteryVoltage` + `BatteryPercentageRemaining` (3.0 V = 100 %, 2.4 V = 0 %) |
+
+On USB the board's 3.3 V regulator feeds VDD, so battery reads ~3.3 V / 100 %. That's expected.
+
+Flash layout (`boards/xiao_ble_nrf52840_sense.overlay`):
+
+| Range | Use |
+|---|---|
+| 0x00000–0x27000 | MBR + SoftDevice area (untouched) |
+| 0x27000–0xE7000 | Application |
+| 0xE7000–0xE9000 | Settings |
+| 0xE9000–0xF1000 | ZBOSS NVRAM (network keys, survives reflash) |
+| 0xF1000–0xF2000 | ZBOSS product config |
+| 0xF4000–0x100000 | UF2 bootloader (untouched) |
+
+## Testing with ZHA
+1. HA → Settings → Devices → Zigbee → **Add device**, then plug in or reset the XIAO.
+2. The device should appear as `DIY zb_button` with a **Battery** sensor.
+3. Developer Tools → Events → listen to `zha_event`, press the button → `command: toggle`.
+4. In automations use an **Event** trigger: type `zha_event`, data `device_ieee: <the button's IEEE>`, `command: toggle`.
+   (ZHA only offers ready-made "device triggers" for devices that have a quirk.)
+
+## Before running on battery (not done yet)
+- Turn off USB/logging: `CONFIG_LOG=n`, `CONFIG_SERIAL=n`, disable USB CDC console
+- Raise `SLOW_POLL_MS` in `src/main.c` (10 s now)
+- LEDs: keep only short flashes
+- Measure sleep current

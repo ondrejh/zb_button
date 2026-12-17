@@ -1,0 +1,22 @@
+config MPSL_THREAD_COOP_PRIO
+	default 8
+
+menu "Zephyr Kernel"
+source "Kconfig.zephyr"
+endmenu
+
+menu "Zigbee button"
+
+config ZB_BUTTON_BATTERY_PERIOD_MIN
+	int "Battery measurement period [minutes]"
+	default 30
+
+config ZB_BUTTON_BATTERY_FULL_MV
+	int "Battery voltage reported as 100 % [mV]"
+	default 3000
+
+config ZB_BUTTON_BATTERY_EMPTY_MV
+	int "Battery voltage reported as 0 % [mV]"
+	default 2400
+
+endmenu
