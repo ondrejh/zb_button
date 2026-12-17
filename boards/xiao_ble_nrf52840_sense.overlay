@@ -1,7 +1,7 @@
 /*
  * XIAO nRF52840 Sense - Zigbee button
  *
- *  - user button on D1 (P0.03) to GND, internal pull-up
+ *  - button 1 on D1 (P0.03), button 2 on D2 (P0.28), both to GND, internal pull-up
  *  - battery measured on internal VDD (2x AA wired to 3V3 pin), or on the
  *    VBAT divider P0.31/P0.14 (LiPo on BAT pads), see CONFIG_ZB_BUTTON_BATTERY_*
  *  - IMU + microphone kept unpowered
@@ -22,12 +22,18 @@
 
 		button0: button_0 {
 			gpios = <&gpio0 3 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
-			label = "User button (D1)";
+			label = "Button 1 (D1)";
+		};
+
+		button1: button_1 {
+			gpios = <&gpio0 28 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			label = "Button 2 (D2)";
 		};
 	};
 
 	aliases {
 		sw0 = &button0;
+		sw1 = &button1;
 	};
 
 	zephyr,user {

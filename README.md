@@ -4,7 +4,7 @@ A Zigbee button for outdoors: a XIAO nRF52840 Sense running on 2× lithium AA ce
 
 ## Hardware
 - **Board:** Seeed XIAO nRF52840 Sense
-- **Button:** waterproof tactile switch between a GPIO pin (e.g. D1) and GND, using the internal pull-up
+- **Buttons:** waterproof tactile switches to GND, using the internal pull-up: button 1 on **D1** (P0.03), button 2 on **D2** (P0.28)
 - **Battery:** 2× AA lithium (Li-FeS2, e.g. Energizer Ultimate Lithium) wired to **3V3 + GND**, not the BAT pads
   - Works down to -40 °C, gives 3.0–3.6 V, and skips the onboard regulator and charger
   - A ~100 µF capacitor across 3V3/GND helps with radio current spikes
@@ -61,7 +61,8 @@ Flash over USB:
 | Input / state | Result |
 |---|---|
 | Not joined | Blue LED blinks, scans all channels 11–26 for an open network |
-| Short press (D1 to GND) | ZCL On/Off **Toggle** to the coordinator → HA `zha_event` (`command: toggle`), green flash |
+| Button 1 press (D1 to GND) | ZCL On/Off **Toggle** from endpoint 1 → HA `zha_event` (`endpoint_id: 1`, `command: toggle`), green flash |
+| Button 2 press (D2 to GND) | ZCL On/Off **Toggle** from endpoint 2 → HA `zha_event` (`endpoint_id: 2`, `command: toggle`), green flash. No factory reset on this button |
 | Hold ≥ 10 s, within 30 s of power-up | Factory reset: leaves the network and starts pairing again. Later holds just ring (Toggle on release), so visitors can't unpair the door bell. To reset: re-insert the batteries (or press reset), then hold 10 s |
 | Remove device in ZHA | The device gets a Leave command and starts pairing again by itself |
 | Identify from HA | Red LED blinks |
@@ -93,9 +94,12 @@ Flash layout (`boards/xiao_ble_nrf52840_sense.overlay`):
 ## Testing with ZHA
 1. HA → Settings → Devices → Zigbee → **Add device**, then plug in or reset the XIAO.
 2. The device should appear as `DIY zb_button` with a **Battery** sensor.
-3. Developer Tools → Events → listen to `zha_event`, press the button → `command: toggle`.
-4. In automations use an **Event** trigger: type `zha_event`, data `device_ieee: <the button's IEEE>`, `command: toggle`.
+3. Developer Tools → Events → listen to `zha_event`, press a button → `command: toggle`, `endpoint_id: 1` or `2`.
+4. In automations use an **Event** trigger: type `zha_event`, data `device_ieee: <the button's IEEE>`, `endpoint_id: 1` (or `2`), `command: toggle`.
    (ZHA only offers ready-made "device triggers" for devices that have a quirk.)
+
+After flashing firmware that changes endpoints (e.g. 1.0 → 1.1 added endpoint 2), **remove the device in ZHA and pair it again**,
+so the interview picks up the new endpoint.
 
 ## Before running on battery (not done yet)
 - Turn off USB/logging: `CONFIG_LOG=n`, `CONFIG_SERIAL=n`, disable USB CDC console

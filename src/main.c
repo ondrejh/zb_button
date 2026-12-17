@@ -1,16 +1,21 @@
 /*
  * Zigbee battery button - XIAO nRF52840 Sense
  *
- * Endpoint 1, HA profile, On/Off Switch device:
+ * Endpoint 1, HA profile, On/Off Switch device (button 1):
  *   server: Basic, Identify, Power Configuration (battery voltage + %)
  *   client: Identify, On/Off
+ * Endpoint 2, HA profile, On/Off Switch device (button 2):
+ *   client: On/Off
  *
- * Button (D1 / P0.03 to GND):
- *   short press        -> ZCL On/Off "Toggle" to the coordinator (ZHA: zha_event "toggle")
+ * Button 1 (D1 / P0.03 to GND):
+ *   short press        -> ZCL On/Off "Toggle" from endpoint 1 (zha_event endpoint_id 1)
  *   hold >= 10 s       -> factory reset (leave network, start pairing again),
  *                         only within FACTORY_RESET_WINDOW_S after power-up, so
  *                         a visitor holding the door bell can't unpair it.
  *                         Removing the device in ZHA also makes it re-pair.
+ *
+ * Button 2 (D2 / P0.28 to GND):
+ *   press (any length) -> ZCL On/Off "Toggle" from endpoint 2 (zha_event endpoint_id 2)
  *
  * LEDs: blue blinks while not joined, green flashes when a toggle is sent,
  *       red blinks while Identify is active.
@@ -37,8 +42,10 @@ LOG_MODULE_REGISTER(zb_button, LOG_LEVEL_INF);
 #error Define ZB_ED_ROLE to compile end device source code.
 #endif
 
-#define BUTTON_EP               1
-#define BUTTON_MSK              DK_BTN1_MSK
+#define BUTTON1_EP              1
+#define BUTTON1_MSK             DK_BTN1_MSK
+#define BUTTON2_EP              2
+#define BUTTON2_MSK             DK_BTN2_MSK
 
 /* Factory reset (10 s hold) is accepted only this long after boot.
  * To reset: re-insert the batteries, then hold the button for 10 s.
@@ -62,8 +69,8 @@ LOG_MODULE_REGISTER(zb_button, LOG_LEVEL_INF);
 
 #define BASIC_MANUF_NAME        "DIY"
 #define BASIC_MODEL_ID          "zb_button"
-#define BASIC_DATE_CODE         "20261216"
-#define BASIC_SW_VER            "1.0.0"
+#define BASIC_DATE_CODE         "20261217"
+#define BASIC_SW_VER            "1.1.0"
 
 #if defined(CONFIG_ZB_BUTTON_BATTERY_LIPO)
 /* Temporary: 1S LiPo on the BAT pads, rated 3.7 V (in 100 mV units). */
@@ -116,6 +123,7 @@ ZB_ZCL_DECLARE_IDENTIFY_SERVER_ATTRIB_LIST(
 ZB_ZCL_DECLARE_IDENTIFY_CLIENT_ATTRIB_LIST(identify_client_attr_list);
 
 ZB_ZCL_DECLARE_ON_OFF_CLIENT_ATTRIB_LIST(on_off_client_attr_list);
+ZB_ZCL_DECLARE_ON_OFF_CLIENT_ATTRIB_LIST(on_off_client_attr_list2);
 
 /* Power Configuration (battery) - declared by hand so that both BatteryVoltage
  * and BatteryPercentageRemaining are reportable.
@@ -193,7 +201,7 @@ static zb_zcl_cluster_desc_t button_clusters[] = {
 ZB_DECLARE_SIMPLE_DESC(3, 2);
 
 ZB_AF_SIMPLE_DESC_TYPE(3, 2) simple_desc_button_ep = {
-	BUTTON_EP,
+	BUTTON1_EP,
 	ZB_AF_HA_PROFILE_ID,
 	ZB_HA_ON_OFF_SWITCH_DEVICE_ID,
 	0, /* device version */
@@ -213,14 +221,44 @@ ZB_AF_SIMPLE_DESC_TYPE(3, 2) simple_desc_button_ep = {
 
 ZBOSS_DEVICE_DECLARE_REPORTING_CTX(button_reporting_ctx, BUTTON_REPORT_ATTR_COUNT);
 
-ZB_AF_DECLARE_ENDPOINT_DESC(button_ep, BUTTON_EP, ZB_AF_HA_PROFILE_ID, 0, NULL,
+ZB_AF_DECLARE_ENDPOINT_DESC(button_ep, BUTTON1_EP, ZB_AF_HA_PROFILE_ID, 0, NULL,
 			    ZB_ZCL_ARRAY_SIZE(button_clusters, zb_zcl_cluster_desc_t),
 			    button_clusters,
 			    (zb_af_simple_desc_1_1_t *)&simple_desc_button_ep,
 			    BUTTON_REPORT_ATTR_COUNT, button_reporting_ctx,
 			    0, NULL);
 
-ZBOSS_DECLARE_DEVICE_CTX_1_EP(button_ctx, button_ep);
+/* Endpoint 2: button 2, On/Off client only (0 in, 1 out). */
+static zb_zcl_cluster_desc_t button2_clusters[] = {
+	ZB_ZCL_CLUSTER_DESC(ZB_ZCL_CLUSTER_ID_ON_OFF,
+			    ZB_ZCL_ARRAY_SIZE(on_off_client_attr_list2, zb_zcl_attr_t),
+			    on_off_client_attr_list2,
+			    ZB_ZCL_CLUSTER_CLIENT_ROLE, ZB_ZCL_MANUF_CODE_INVALID),
+};
+
+ZB_DECLARE_SIMPLE_DESC(0, 1);
+
+ZB_AF_SIMPLE_DESC_TYPE(0, 1) simple_desc_button2_ep = {
+	BUTTON2_EP,
+	ZB_AF_HA_PROFILE_ID,
+	ZB_HA_ON_OFF_SWITCH_DEVICE_ID,
+	0, /* device version */
+	0, /* reserved */
+	0, /* in clusters */
+	1, /* out clusters */
+	{
+		ZB_ZCL_CLUSTER_ID_ON_OFF,
+	}
+};
+
+ZB_AF_DECLARE_ENDPOINT_DESC(button2_ep, BUTTON2_EP, ZB_AF_HA_PROFILE_ID, 0, NULL,
+			    ZB_ZCL_ARRAY_SIZE(button2_clusters, zb_zcl_cluster_desc_t),
+			    button2_clusters,
+			    (zb_af_simple_desc_1_1_t *)&simple_desc_button2_ep,
+			    0, NULL,
+			    0, NULL);
+
+ZBOSS_DECLARE_DEVICE_CTX_2_EP(button_ctx, button_ep, button2_ep);
 
 /* ------------------------------------------------------------------------ */
 /* LEDs                                                                      */
@@ -290,11 +328,11 @@ static void battery_update_zcl(zb_uint8_t unused)
 
 	ZVUNUSED(unused);
 
-	ZB_ZCL_SET_ATTRIBUTE(BUTTON_EP, ZB_ZCL_CLUSTER_ID_POWER_CONFIG,
+	ZB_ZCL_SET_ATTRIBUTE(BUTTON1_EP, ZB_ZCL_CLUSTER_ID_POWER_CONFIG,
 			     ZB_ZCL_CLUSTER_SERVER_ROLE,
 			     ZB_ZCL_ATTR_POWER_CONFIG_BATTERY_VOLTAGE_ID,
 			     &voltage, ZB_FALSE);
-	ZB_ZCL_SET_ATTRIBUTE(BUTTON_EP, ZB_ZCL_CLUSTER_ID_POWER_CONFIG,
+	ZB_ZCL_SET_ATTRIBUTE(BUTTON1_EP, ZB_ZCL_CLUSTER_ID_POWER_CONFIG,
 			     ZB_ZCL_CLUSTER_SERVER_ROLE,
 			     ZB_ZCL_ATTR_POWER_CONFIG_BATTERY_PERCENTAGE_REMAINING_ID,
 			     &percentage, ZB_FALSE);
@@ -321,11 +359,10 @@ static K_WORK_DELAYABLE_DEFINE(battery_work, battery_work_fn);
 /* Button                                                                    */
 /* ------------------------------------------------------------------------ */
 
-static void send_toggle(zb_bufid_t bufid, zb_uint16_t unused)
+/* src_ep: endpoint of the button that was pressed (BUTTON1_EP / BUTTON2_EP). */
+static void send_toggle(zb_bufid_t bufid, zb_uint16_t src_ep)
 {
 	zb_uint16_t dst_addr = COORDINATOR_ADDR;
-
-	ZVUNUSED(unused);
 
 	if (!ZB_JOINED()) {
 		LOG_WRN("Not joined - toggle not sent");
@@ -333,12 +370,12 @@ static void send_toggle(zb_bufid_t bufid, zb_uint16_t unused)
 		return;
 	}
 
-	LOG_INF("Button: send Toggle");
+	LOG_INF("Button %u: send Toggle", src_ep);
 	ZB_ZCL_ON_OFF_SEND_REQ(bufid,
 			       dst_addr,
 			       ZB_APS_ADDR_MODE_16_ENDP_PRESENT,
 			       COORDINATOR_EP,
-			       BUTTON_EP,
+			       (zb_uint8_t)src_ep,
 			       ZB_AF_HA_PROFILE_ID,
 			       ZB_ZCL_DISABLE_DEFAULT_RESPONSE,
 			       ZB_ZCL_CMD_ON_OFF_TOGGLE_ID,
@@ -353,26 +390,36 @@ static void button_handler(uint32_t button_state, uint32_t has_changed)
 		check_factory_reset_button(button_state, has_changed);
 	}
 
-	if (!(has_changed & BUTTON_MSK)) {
-		return;
+	static const struct {
+		uint32_t mask;
+		zb_uint8_t ep;
+	} buttons[] = {
+		{ BUTTON1_MSK, BUTTON1_EP },
+		{ BUTTON2_MSK, BUTTON2_EP },
+	};
+
+	for (size_t i = 0; i < ARRAY_SIZE(buttons); i++) {
+		if (!(has_changed & buttons[i].mask)) {
+			continue;
+		}
+
+		if (button_state & buttons[i].mask) {
+			/* Pressed: wake up network rejoin if it gave up. */
+			user_input_indicate();
+			continue;
+		}
+
+		/* Released. Factory reset is on button 1 only. */
+		if (buttons[i].mask == BUTTON1_MSK && was_factory_reset_done()) {
+			LOG_INF("Factory reset done - release ignored");
+			continue;
+		}
+
+		ZB_ERROR_CHECK(zb_buf_get_out_delayed_ext(send_toggle, buttons[i].ep, 0));
+
+		/* Re-measure battery shortly after the radio burst. */
+		k_work_reschedule(&battery_work, K_SECONDS(2));
 	}
-
-	if (button_state & BUTTON_MSK) {
-		/* Pressed: wake up network rejoin if it gave up. */
-		user_input_indicate();
-		return;
-	}
-
-	/* Released */
-	if (was_factory_reset_done()) {
-		LOG_INF("Factory reset done - release ignored");
-		return;
-	}
-
-	ZB_ERROR_CHECK(zb_buf_get_out_delayed_ext(send_toggle, 0, 0));
-
-	/* Re-measure battery shortly after the radio burst. */
-	k_work_reschedule(&battery_work, K_SECONDS(2));
 }
 
 /* ------------------------------------------------------------------------ */
@@ -484,7 +531,7 @@ int main(void)
 	if (err) {
 		LOG_ERR("LEDs init failed (%d)", err);
 	}
-	register_factory_reset_button(BUTTON_MSK);
+	register_factory_reset_button(BUTTON1_MSK);
 
 	err = battery_init();
 	if (err) {
@@ -502,7 +549,7 @@ int main(void)
 
 	ZB_AF_REGISTER_DEVICE_CTX(&button_ctx);
 	app_clusters_attr_init();
-	ZB_AF_SET_IDENTIFY_NOTIFICATION_HANDLER(BUTTON_EP, identify_cb);
+	ZB_AF_SET_IDENTIFY_NOTIFICATION_HANDLER(BUTTON1_EP, identify_cb);
 
 	/* First battery measurement; repeats every CONFIG_ZB_BUTTON_BATTERY_PERIOD_MIN. */
 	k_work_schedule(&battery_work, K_SECONDS(2));
