@@ -107,6 +107,29 @@ Flash layout (`boards/xiao_ble_nrf52840_sense.overlay`):
 4. In automations use an **Event** trigger: type `zha_event`, data `device_ieee: <the button's IEEE>`, `endpoint_id: 1` (or `2`), `command: toggle`.
    (ZHA only offers ready-made "device triggers" for devices that have a quirk.)
 
+### Example: button → script (doorbell lights the entry)
+Chain: **button press → `zha_event` → automation → script → light**.
+
+1. **Script** with the action, e.g. `switch.turn_on` on the entry light.
+2. **Automation**: Event trigger plus a "run script" action:
+   ```yaml
+   triggers:
+     - trigger: event
+       event_type: zha_event
+       event_data:
+         device_ieee: "xx:xx:xx:xx:xx:xx:xx:xx"   # lowercase, from the device's Zigbee info
+         endpoint_id: 1                           # 1 = button 1, 2 = button 2
+         command: toggle
+   actions:
+     - action: script.turn_on
+       target:
+         entity_id: script.your_script
+   ```
+3. Optional: a second automation that turns the light off again after a set time.
+
+Pitfalls: `event_data` has to match exactly. Write the IEEE in **lowercase** and the command as `toggle`.
+The logbook text "Toggle event was fired" is not the command value.
+
 After flashing firmware that changes endpoints (e.g. 1.0 → 1.1 added endpoint 2), **remove the device in ZHA and pair it again**,
 so the interview picks up the new endpoint.
 
