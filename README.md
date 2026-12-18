@@ -7,6 +7,11 @@ A Zigbee button for outdoors: a XIAO nRF52840 Sense running on 2× lithium AA ce
 *First prototype: XIAO strapped to an industrial push button, with a temporary LiPo on the BAT pads.*
 
 ## Hardware
+
+![Wiring: XIAO nRF52840 Sense, two panel buttons (second optional), 2×AA holder](doc/wiring.png)
+
+*Wiring idea: buttons switch D1/D2 to GND, the 2×AA holder feeds 3V3/GND directly. Source: [doc/wiring.svg](doc/wiring.svg).*
+
 - **Board:** Seeed XIAO nRF52840 Sense
 - **Buttons:** waterproof tactile switches to GND, using the internal pull-up: button 1 on **D1** (P0.03), button 2 on **D2** (P0.28)
 - **Battery:** 2× AA lithium (Li-FeS2, e.g. Energizer Ultimate Lithium) wired to **3V3 + GND**, not the BAT pads
