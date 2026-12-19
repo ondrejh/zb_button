@@ -39,7 +39,7 @@ A Zigbee button for outdoors: a XIAO nRF52840 Sense running on 2× lithium AA ce
 3. Remap the button to the chosen GPIO and enable Sleepy End Device mode.
 4. Pair it with Zigbee2MQTT or ZHA and check that the toggle works.
 5. Add battery reporting.
-6. Measure sleep current (target: under 10 µA) and tune it.
+6. Measure sleep current (target: under 10 µA) and tune it. See [Power measurement](#power-measurement).
 7. Run on battery, seal it in the enclosure and mount it outside.
 
 ## Expected battery life
@@ -134,7 +134,64 @@ After flashing firmware that changes endpoints (e.g. 1.0 → 1.1 added endpoint 
 so the interview picks up the new endpoint.
 
 ## Before running on battery (not done yet)
-- Turn off USB/logging: `CONFIG_LOG=n`, `CONFIG_SERIAL=n`, disable USB CDC console
+- Turn off USB/logging: done in the `power.conf` build variant (see below)
 - Raise `SLOW_POLL_MS` in `src/main.c` (10 s now)
 - LEDs: keep only short flashes
-- Measure sleep current
+- Measure sleep current (procedure below, results still to fill in)
+
+## Power measurement
+
+### Low-power build
+`power.conf` switches off logging, console, USB CDC-ACM and asserts, and selects the 2× AA
+battery path (internal VDD). The debug build stays unchanged.
+
+```sh
+west build -b xiao_ble/nrf52840/sense --sysbuild -d build_power . -- -DEXTRA_CONF_FILE=power.conf
+```
+Flash `build_power/zb_button/zephyr/zephyr.uf2` the usual way (double-tap reset still works).
+`/dev/ttyACM0` won't appear with this build.
+
+### Setup (bench PSU 3.0 V on 3V3)
+1. Remove the LiPo from the BAT pads and **unplug USB**. USB ground is earthed through the PC, so it would bypass the shunt.
+2. PSU at 3.00 V with a 50 mA limit. The output must be floating.
+3. Wiring:
+   ```
+   PSU+ ──[DMM µA, with a bypass switch across it]── XIAO 3V3
+   PSU− ──[1 Ω shunt]────────────────────────────── XIAO GND
+   Scope: ground clip on PSU−, probe on XIAO GND  →  1 mV = 1 mA
+   ```
+4. **Close the DMM bypass** during boot, rejoin and button presses. On the µA range the meter's burden
+   (often ~1 kΩ) browns the board out at mA peaks. Open the bypass only in steady sleep.
+5. Scope: probe at 1×, DC coupling, 20 MHz bandwidth limit, high-res/averaging, 1–2 mV/div,
+   trigger on a ~2 mV rising edge, single shot.
+
+The DMM measures the sleep floor (5 µA is only 5 µV across 1 Ω). The scope measures each event's charge.
+Export a capture as CSV and run `python3 tools/charge.py capture.csv` to get the peak, width and charge in µC.
+
+### Measurements
+Lab sheet for the first session (idle current, boot, button press): [doc/power_measurement.md](doc/power_measurement.md).
+M2, M3, M5 and M6 (polls, keep-alive, battery report) are left for the long-term test jig.
+
+Start joined to ZHA and idle for more than 3 min, so the device is out of fast poll. Capture each event at least 3 times.
+
+| # | Event | Tool / timebase | Result |
+|---|---|---|---|
+| M1 | Sleep floor between polls | DMM µA | I_sleep = ? µA |
+| M2 | Slow data poll (every 10 s, `SLOW_POLL_MS`) | Scope, 2–5 ms/div | Q_poll = ? µC, peak ? mA |
+| M3 | Keep-alive (60 s), if separate from the polls | Scope | Q_ka = ? µC |
+| M4 | Button press: Toggle + ACK + green LED | Scope, 20–100 ms/div | Q_press = ? µC |
+| M5 | Fast poll after a press (1 s for 3 min) | Scope | Q_fastpoll = ? µC |
+| M6 | Battery report (ADC + report) | Scope, 20 ms/div | Q_batt = ? µC |
+| M7 | Boot + rejoin | Scope, 100 ms/div | peak ? mA |
+
+Extra checks: sweep the PSU 3.6 → 3.0 → 2.4 V and watch `BatteryVoltage`/`%` in ZHA, and check I_sleep at both ends.
+The bare nRF52840 should sleep at ~2–3 µA. Anything well above that points at the IMU/mic power-off or the QSPI flash deep power-down.
+
+### Budget
+```
+I_avg = I_sleep + Q_poll/10 s + Q_ka/60 s + Q_batt/1800 s
+        + presses_per_day × (Q_press + Q_batt + 180 × Q_fastpoll) / 86400 s
+life  ≈ 0.8 × 3000 mAh / I_avg
+```
+Work it out for 5 and 50 presses a day. The 180 fast polls after each press may dominate,
+so they're the first thing to tune, along with `SLOW_POLL_MS` and the LED flash length.
