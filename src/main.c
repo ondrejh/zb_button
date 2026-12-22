@@ -61,11 +61,13 @@ LOG_MODULE_REGISTER(zb_button, LOG_LEVEL_INF);
 #define COORDINATOR_EP          1
 
 /* Poll the parent often right after joining so ZHA can interview/configure
- * the device, then fall back to a slower poll.
+ * the device, and briefly after a button press so it can be reached from HA.
+ * Otherwise use a slower poll.
  */
 #define FAST_POLL_MS            1000
-#define SLOW_POLL_MS            10000
-#define FAST_POLL_DURATION_MS   (3 * 60 * 1000)
+#define SLOW_POLL_MS            60000
+#define FAST_POLL_JOIN_MS       (3 * 60 * 1000)
+#define FAST_POLL_PRESS_MS      (15 * 1000)
 
 #define BASIC_MANUF_NAME        "DIY"
 #define BASIC_MODEL_ID          "zb_button"
@@ -356,6 +358,36 @@ static void battery_work_fn(struct k_work *work)
 static K_WORK_DELAYABLE_DEFINE(battery_work, battery_work_fn);
 
 /* ------------------------------------------------------------------------ */
+/* Parent polling                                                            */
+/* ------------------------------------------------------------------------ */
+
+static void slow_poll(zb_uint8_t unused)
+{
+	ZVUNUSED(unused);
+	LOG_INF("Switching to slow poll (%d ms)", SLOW_POLL_MS);
+	zb_zdo_pim_set_long_poll_interval(SLOW_POLL_MS);
+}
+
+/* Poll fast for duration_ms, then go back to slow poll. Never shortens a
+ * window that is already running. Call from ZBOSS context only.
+ */
+static void fast_poll_start(uint32_t duration_ms)
+{
+	static int64_t fast_poll_end;
+	int64_t end = k_uptime_get() + duration_ms;
+
+	if (end <= fast_poll_end) {
+		return;
+	}
+	fast_poll_end = end;
+
+	zb_zdo_pim_set_long_poll_interval(FAST_POLL_MS);
+	ZVUNUSED(ZB_SCHEDULE_APP_ALARM_CANCEL(slow_poll, ZB_ALARM_ANY_PARAM));
+	ZB_SCHEDULE_APP_ALARM(slow_poll, 0,
+			      ZB_MILLISECONDS_TO_BEACON_INTERVAL(duration_ms));
+}
+
+/* ------------------------------------------------------------------------ */
 /* Button                                                                    */
 /* ------------------------------------------------------------------------ */
 
@@ -381,6 +413,7 @@ static void send_toggle(zb_bufid_t bufid, zb_uint16_t src_ep)
 			       ZB_ZCL_CMD_ON_OFF_TOGGLE_ID,
 			       NULL);
 	flash_green();
+	fast_poll_start(FAST_POLL_PRESS_MS);
 }
 
 static void button_handler(uint32_t button_state, uint32_t has_changed)
@@ -426,19 +459,9 @@ static void button_handler(uint32_t button_state, uint32_t has_changed)
 /* Zigbee                                                                    */
 /* ------------------------------------------------------------------------ */
 
-static void slow_poll(zb_uint8_t unused)
-{
-	ZVUNUSED(unused);
-	LOG_INF("Switching to slow poll (%d ms)", SLOW_POLL_MS);
-	zb_zdo_pim_set_long_poll_interval(SLOW_POLL_MS);
-}
-
 static void on_network_up(void)
 {
-	zb_zdo_pim_set_long_poll_interval(FAST_POLL_MS);
-	ZVUNUSED(ZB_SCHEDULE_APP_ALARM_CANCEL(slow_poll, ZB_ALARM_ANY_PARAM));
-	ZB_SCHEDULE_APP_ALARM(slow_poll, 0,
-			      ZB_MILLISECONDS_TO_BEACON_INTERVAL(FAST_POLL_DURATION_MS));
+	fast_poll_start(FAST_POLL_JOIN_MS);
 
 	/* Report battery right away. */
 	k_work_reschedule(&battery_work, K_SECONDS(1));
