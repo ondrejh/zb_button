@@ -2,6 +2,8 @@
 
 A Zigbee button for outdoors: a XIAO nRF52840 Sense running on 2× lithium AA cells.
 
+Counterpart: the indoor WiFi gong (ESP32-C3 + MAX98357A, ESPHome) is in [wgong/](wgong/README.md).
+
 ![First prototype: XIAO nRF52840 Sense on a panel push button, temporary LiPo taped underneath](doc/first_prototype.jpg)
 
 *First prototype: XIAO strapped to an industrial push button, with a temporary LiPo on the BAT pads.*

@@ -1,0 +1,23 @@
+# Home Assistant automation: Zigbee door button (ZHA) -> WiFi gong.
+# Paste into automations.yaml, or Settings > Automations > New > Edit in YAML.
+# Replace device_ieee with your button's IEEE address
+# (Settings > Devices > the button > Zigbee info).
+alias: Doorbell -> gong
+description: Zigbee button endpoint 1/2 rings chime 1/2 on the WiFi gong
+mode: single
+max_exceeded: silent
+triggers:
+  - trigger: event
+    event_type: zha_event
+    event_data:
+      device_ieee: "00:00:00:00:00:00:00:00"
+      command: toggle
+actions:
+  - action: esphome.wgong_ring
+    data:
+      sound: "{{ trigger.event.data.endpoint_id | int(1) }}"
+  # Optional: phone notification
+  # - action: notify.mobile_app_your_phone
+  #   data:
+  #     message: "Someone is at the door (button {{ trigger.event.data.endpoint_id }})"
+  - delay: "00:00:03"  # ignore repeated presses while the chime plays

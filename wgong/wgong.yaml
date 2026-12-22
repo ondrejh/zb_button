@@ -1,0 +1,138 @@
+# WiFi gong: ESP32-C3 SuperMini + MAX98357A, counterpart for the Zigbee door button.
+# Wiring: see README.md. Secrets: copy secrets.yaml.example to secrets.yaml.
+
+substitutions:
+  name: wgong
+  friendly_name: Gong
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "${name} fallback"
+    password: !secret ap_password
+
+captive_portal:
+
+ota:
+  - platform: esphome
+    encryption: {}  # uses the api encryption key
+
+api:
+  encryption:
+    key: !secret api_key
+  # Home Assistant: action esphome.wgong_ring, data: {sound: 1 | 2}
+  actions:
+    - action: ring
+      variables:
+        sound: int
+      then:
+        - script.execute:
+            id: ring
+            sound: !lambda "return sound;"
+
+script:
+  - id: ring
+    mode: restart
+    parameters:
+      sound: int
+    then:
+      - if:
+          condition:
+            lambda: "return sound == 2;"
+          then:
+            - media_player.speaker.play_on_device_media_file:
+                media_file: chime2
+                announcement: true
+          else:
+            - media_player.speaker.play_on_device_media_file:
+                media_file: chime1
+                announcement: true
+
+status_led:
+  pin:
+    number: GPIO8  # onboard blue LED (strapping pin, fine as an output)
+    inverted: true
+    ignore_strapping_warning: true
+
+# MAX98357A SD pin: high = amp on, low = shutdown (no idle hiss)
+switch:
+  - platform: gpio
+    id: amp_enable
+    pin: GPIO10
+    restore_mode: ALWAYS_OFF
+    internal: true
+
+i2s_audio:
+  - id: i2s_out
+    i2s_lrclk_pin: GPIO3
+    i2s_bclk_pin: GPIO4
+
+speaker:
+  - platform: i2s_audio
+    id: amp
+    i2s_audio_id: i2s_out
+    dac_type: external
+    i2s_dout_pin: GPIO5
+    channel: mono
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    buffer_duration: 100ms
+
+media_player:
+  - platform: speaker
+    id: gong
+    name: None
+    # No PSRAM on the C3: keep the buffer small (default is 1 MB)
+    buffer_size: 8000
+    volume_initial: 0.7
+    announcement_pipeline:
+      speaker: amp
+      format: WAV
+      num_channels: 1
+      sample_rate: 16000
+    files:
+      - id: chime1
+        file: sounds/chime1.wav
+      - id: chime2
+        file: sounds/chime2.wav
+    on_announcement:
+      - switch.turn_on: amp_enable
+    on_play:
+      - switch.turn_on: amp_enable
+    on_idle:
+      - switch.turn_off: amp_enable
+
+button:
+  - platform: template
+    name: Ring 1
+    on_press:
+      - script.execute:
+          id: ring
+          sound: 1
+  - platform: template
+    name: Ring 2
+    on_press:
+      - script.execute:
+          id: ring
+          sound: 2
+  - platform: restart
+    name: Restart
+    entity_category: diagnostic
+
+sensor:
+  - platform: wifi_signal
+    name: WiFi signal
+    update_interval: 60s
+    entity_category: diagnostic
