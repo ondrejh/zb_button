@@ -11,6 +11,11 @@ The chimes are stored in the gong's flash, so playback starts immediately and do
 
 ## Hardware
 
+![Wiring: ESP32-C3 SuperMini, MAX98357A I2S amp, speaker, 5 V USB adapter](doc/wiring.png)
+
+*Boards seen from the component side. Pin order can differ between board makers, so wire by the pin labels, not by position.
+Source: [doc/wiring.svg](doc/wiring.svg).*
+
 - **ESP32-C3 SuperMini** (or ESP32-C3-DevKitM-1)
 - **MAX98357A** I2S class-D amp breakout
 - **Speaker:** 4–8 Ω, ~3 W
@@ -24,12 +29,12 @@ The chimes are stored in the gong's flash, so playback starts immediately and do
 | BCLK | GPIO4 |
 | DIN | GPIO5 |
 | SD | GPIO10 (high = amp on, low = shutdown, so there's no hiss between rings) |
-| GAIN | not connected = 9 dB · to GND = 12 dB · to VIN = 15 dB |
+| GAIN | not connected = 9 dB · to GND = 12 dB · 100 kΩ to GND = 15 dB · to VIN = 6 dB · 100 kΩ to VIN = 3 dB |
 
 - Speaker goes across **OUT+ / OUT−**. Neither output may touch GND (it's a bridge-tied output).
 - The pins avoid the C3's strapping pins (GPIO2/9) and USB (GPIO18/19). GPIO8 is the onboard LED, used as the status LED.
 - Optional: 470 µF across the amp's VIN/GND if you hear pops on loud chimes or the board resets.
-- Too loud or distorted? Lower the volume in HA, or the GAIN setting. Too quiet? Tie GAIN to VIN.
+- Too loud or distorted? Lower the volume in HA, or the GAIN setting. Too quiet? Tie GAIN to GND (12 dB), or through 100 kΩ to GND (15 dB).
 
 ## Firmware (ESPHome)
 
