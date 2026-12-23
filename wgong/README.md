@@ -36,6 +36,8 @@ Source: [doc/wiring.svg](doc/wiring.svg).*
 - Optional: 470 µF across the amp's VIN/GND if you hear pops on loud chimes or the board resets.
 - Too loud or distorted? Lower the volume in HA, or the GAIN setting. Too quiet? Tie GAIN to GND (12 dB), or through 100 kΩ to GND (15 dB).
 
+![Prototype](doc/prototype.jpg)
+
 ## Firmware (ESPHome)
 
 ```sh
